@@ -21,12 +21,12 @@ class Mapper4 extends Mapper0 {
     super(nes);
     this.command = 0;
     this.prgAddressSelect = 0;
+    this.prgBankR6 = 0;
     this.chrAddressSelect = 0;
     this.pageNumber = 0;
     this.irqCounter = 0;
     this.irqLatchValue = 0;
     this.irqEnable = 0;
-    this.prgAddressChanged = false;
   }
 
   write(address, value) {
@@ -42,9 +42,12 @@ class Mapper4 extends Mapper0 {
         this.command = value & 7;
         const tmp = (value >> 6) & 1;
         if (tmp !== this.prgAddressSelect) {
-          this.prgAddressChanged = true;
+          this.prgAddressSelect = tmp;
+          // Mode 1 puts R6 at $C000 and the fixed bank at $8000.
+          const mode1 = tmp === 1;
+          this.load8kRomBank(this.prgBankR6, mode1 ? 0xc000 : 0x8000);
+          this.load8kRomBank((this.nes.rom.romCount - 1) * 2, mode1 ? 0x8000 : 0xc000);
         }
-        this.prgAddressSelect = tmp;
         this.chrAddressSelect = (value >> 7) & 1;
         break;
       }
@@ -159,15 +162,8 @@ class Mapper4 extends Mapper0 {
         break;
 
       case Mapper4.CMD_SEL_ROM_PAGE1:
-        if (this.prgAddressChanged) {
-          // Load the two hardwired banks:
-          if (this.prgAddressSelect === 0) {
-            this.load8kRomBank((this.nes.rom.romCount - 1) * 2, 0xc000);
-          } else {
-            this.load8kRomBank((this.nes.rom.romCount - 1) * 2, 0x8000);
-          }
-          this.prgAddressChanged = false;
-        }
+        // Preserve the bank number for R6
+        this.prgBankR6 = arg;
 
         // Select first switchable ROM page:
         if (this.prgAddressSelect === 0) {
@@ -178,19 +174,8 @@ class Mapper4 extends Mapper0 {
         break;
 
       case Mapper4.CMD_SEL_ROM_PAGE2:
-        // Select second switchable ROM page:
+        // R7 always maps to $A000-$BFFF, regardless of PRG mode.
         this.load8kRomBank(arg, 0xa000);
-
-        // hardwire appropriate bank:
-        if (this.prgAddressChanged) {
-          // Load the two hardwired banks:
-          if (this.prgAddressSelect === 0) {
-            this.load8kRomBank((this.nes.rom.romCount - 1) * 2, 0xc000);
-          } else {
-            this.load8kRomBank((this.nes.rom.romCount - 1) * 2, 0x8000);
-          }
-          this.prgAddressChanged = false;
-        }
     }
   }
 
@@ -240,12 +225,12 @@ class Mapper4 extends Mapper0 {
     let s = super.toJSON();
     s.command = this.command;
     s.prgAddressSelect = this.prgAddressSelect;
+    s.prgBankR6 = this.prgBankR6;
     s.chrAddressSelect = this.chrAddressSelect;
     s.pageNumber = this.pageNumber;
     s.irqCounter = this.irqCounter;
     s.irqLatchValue = this.irqLatchValue;
     s.irqEnable = this.irqEnable;
-    s.prgAddressChanged = this.prgAddressChanged;
     return s;
   }
 
@@ -253,12 +238,12 @@ class Mapper4 extends Mapper0 {
     super.fromJSON(s);
     this.command = s.command;
     this.prgAddressSelect = s.prgAddressSelect;
+    this.prgBankR6 = s.prgBankR6;
     this.chrAddressSelect = s.chrAddressSelect;
     this.pageNumber = s.pageNumber;
     this.irqCounter = s.irqCounter;
     this.irqLatchValue = s.irqLatchValue;
     this.irqEnable = s.irqEnable;
-    this.prgAddressChanged = s.prgAddressChanged;
   }
 }
 

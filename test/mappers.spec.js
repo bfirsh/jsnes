@@ -360,6 +360,37 @@ describe("MMC3 (Mapper 4)", function () {
     assert.strictEqual(mapper.chrAddressSelect, 1);
   });
 
+  it("remaps R6 and the fixed bank when the PRG mode changes", function () {
+    mockNes.cpu.mem = new Uint8Array(0x10000);
+    for (let bank8k = 0; bank8k < mockNes.rom.romCount * 2; bank8k++) {
+      const bank16k = Math.floor(bank8k / 2);
+      const offset = (bank8k % 2) * 0x2000;
+      mockNes.rom.rom[bank16k].fill(bank8k, offset, offset + 0x2000);
+    }
+
+    mapper.loadROM();
+    const mem = mockNes.cpu.mem;
+    assert.strictEqual(mem[0x8000], 0);
+    assert.strictEqual(mem[0xc000], 14);
+
+    mapper.write(0x8000, 0x46);
+    assert.strictEqual(mem[0x8000], 14);
+    assert.strictEqual(mem[0xc000], 0);
+
+    mapper.write(0x8001, 5);
+    assert.strictEqual(mem[0xc000], 5);
+
+    mapper.write(0x8000, 0x06);
+    assert.strictEqual(mem[0x8000], 5);
+    assert.strictEqual(mem[0xc000], 14);
+
+    const state = mapper.toJSON();
+    mapper.prgBankR6 = 0;
+    mapper.fromJSON(state);
+    mapper.write(0x8000, 0x46);
+    assert.strictEqual(mem[0xc000], 5);
+  });
+
   it("decodes mirroring writes using masked MMC3 register addresses", function () {
     let mirroring = null;
     mockNes.ppu.setMirroring = function (mode) {
