@@ -72,24 +72,23 @@ class Mapper1 extends Mapper0 {
   }
 
   setReg(reg, value) {
-    let tmp;
-
     switch (reg) {
       case 0:
         // Mirroring:
-        tmp = value & 3;
-        if (tmp !== this.mirroring) {
-          // Set mirroring:
-          this.mirroring = tmp;
-          if ((this.mirroring & 2) === 0) {
-            // SingleScreen mirroring overrides the other setting:
+        this.mirroring = value & 3;
+        switch (this.mirroring) {
+          case 0:
             this.nes.ppu.setMirroring(this.nes.rom.SINGLESCREEN_MIRRORING);
-          } else if ((this.mirroring & 1) !== 0) {
-            // Not overridden by SingleScreen mirroring.
-            this.nes.ppu.setMirroring(this.nes.rom.HORIZONTAL_MIRRORING);
-          } else {
+            break;
+          case 1:
+            this.nes.ppu.setMirroring(this.nes.rom.SINGLESCREEN_MIRRORING2);
+            break;
+          case 2:
             this.nes.ppu.setMirroring(this.nes.rom.VERTICAL_MIRRORING);
-          }
+            break;
+          default:
+            this.nes.ppu.setMirroring(this.nes.rom.HORIZONTAL_MIRRORING);
+            break;
         }
 
         // PRG Switching Area;
