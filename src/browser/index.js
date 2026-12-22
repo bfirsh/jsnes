@@ -27,11 +27,13 @@ function debug(...args) {
  *     onError: (e) => console.error(e),
  *   });
  *
- * If romData is omitted, call browser.loadROM(data) then browser.start().
+ * If romData is omitted, call browser.loadROM(data) later. That also starts
+ * the emulator.
  */
 export default class Browser {
   constructor(options = {}) {
     this._options = options;
+    this._running = false;
 
     // Create screen (creates <canvas> inside container)
     this._screen = new Screen(options.container, {
@@ -111,12 +113,21 @@ export default class Browser {
 
     // Load ROM and start if provided
     if (options.romData) {
-      this.nes.loadROM(options.romData);
+      try {
+        this.nes.loadROM(options.romData);
+      } catch (e) {
+        // The caller won't get an instance to call destroy() on, so remove
+        // the canvas and event listeners here.
+        this.destroy();
+        throw e;
+      }
       this.start();
     }
   }
 
   start() {
+    if (this._running) return;
+    this._running = true;
     this._frameTimer.start();
     this._speakers.start();
     this._fpsInterval = setInterval(() => {
@@ -125,6 +136,7 @@ export default class Browser {
   }
 
   stop() {
+    this._running = false;
     this._frameTimer.stop();
     this._speakers.stop();
     clearInterval(this._fpsInterval);

@@ -38,7 +38,8 @@ class GameGenie {
   }
 
   addPatch(addr, value, key) {
-    this.patches.push({ addr, value, key });
+    // Accept CPU addresses ($8000-$FFFF) too: applyCodes() compares 15 bits.
+    this.patches.push({ addr: addr & 0x7fff, value, key });
     if (this.onChange) this.onChange();
   }
 
@@ -71,6 +72,12 @@ class GameGenie {
     if (code.includes(":")) return this.decodeHex(code);
 
     const digits = code.toUpperCase().split("").map(toDigit);
+    if (
+      (digits.length !== 6 && digits.length !== 8) ||
+      digits.some((digit) => digit < 0)
+    ) {
+      return null;
+    }
 
     let value =
       ((digits[0] & 8) << 4) + ((digits[1] & 7) << 4) + (digits[0] & 7);
@@ -115,10 +122,13 @@ class GameGenie {
   }
 
   decodeHex(s) {
-    const match = s.match(/([0-9a-fA-F]+):([0-9a-fA-F]+)(\?[0-9a-fA-F]*)?/);
+    const match = s.match(
+      /^([0-9a-fA-F]{1,4}):([0-9a-fA-F]{1,2})(\?[0-9a-fA-F]{0,2})?$/,
+    );
     if (!match) return null;
 
-    const addr = parseInt(match[1], 16);
+    // Game Genie addresses are 15 bits, so $8000-$FFFF is $0000-$7FFF.
+    const addr = parseInt(match[1], 16) & 0x7fff;
     const value = parseInt(match[2], 16);
     const wantskey = match[3] !== undefined;
     const key =
@@ -131,6 +141,7 @@ class GameGenie {
 
   encode(addr, value, key, wantskey) {
     const digits = Array(6);
+    addr &= 0x7fff;
 
     digits[0] = (value & 7) + ((value >> 4) & 8);
     digits[1] = ((value >> 4) & 7) + ((addr >> 4) & 8);

@@ -73,8 +73,11 @@ class PaletteTable {
     return this.curTable[yiq];
   }
 
+  // Colors are stored as 0xBBGGRR: red is in the *lowest* byte. That's the
+  // order a canvas's ImageData uses on little-endian machines, so the frame
+  // buffer can be copied to it directly.
   getRed(rgb) {
-    return (rgb >> 16) & 0xff;
+    return rgb & 0xff;
   }
 
   getGreen(rgb) {
@@ -82,11 +85,11 @@ class PaletteTable {
   }
 
   getBlue(rgb) {
-    return rgb & 0xff;
+    return (rgb >> 16) & 0xff;
   }
 
   getRgb(r, g, b) {
-    return (r << 16) | (g << 8) | b;
+    return (b << 16) | (g << 8) | r;
   }
 
   loadDefaultPalette() {

@@ -18,7 +18,7 @@ class Mapper240 extends Mapper0 {
       return;
     } else {
       // Swap in the given PRG-ROM bank at 0x8000:
-      this.load32kRomBank((value >> 4) & 3, 0x8000);
+      this.load32kRomBank(value >> 4, 0x8000);
 
       // Swap in the given VROM bank at 0x0000:
       this.load8kVromBank((value & 0xf) * 2, 0x0000);

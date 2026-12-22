@@ -130,7 +130,7 @@ var nes = new jsnes.NES(options);
 
 | Option | Type | Description |
 |--------|------|-------------|
-| `onFrame` | `function(frameBuffer)` | Called at the end of each frame with a 256×240 pixel buffer (Int32Array of ARGB values). |
+| `onFrame` | `function(frameBuffer)` | Called at the end of each frame with a 256×240 pixel buffer (Uint32Array of `0xBBGGRR` values). |
 | `onAudioSample` | `function(left, right)` | Called for each audio sample with left/right channel values (-1.0 to 1.0). |
 | `onStatusUpdate` | `function(status)` | Called with status messages (e.g. "Ready to load a ROM."). |
 | `onBatteryRamWrite` | `function(address, value)` | Called when battery-backed SRAM is written. Use this to persist save data. |

@@ -1,5 +1,5 @@
 import React, { Component } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import config from "./config";
 
 import RomLibrary from "./RomLibrary";
@@ -103,11 +103,19 @@ class ListPage extends Component {
       ? e.dataTransfer.items[0].getAsFile()
       : e.dataTransfer.files[0];
 
+    // Something other than a file (e.g. selected text) was dropped.
+    if (!file) return;
+
     RomLibrary.save(file).then((rom) => {
       this.updateLibrary();
-      this.props.history.push({ pathname: "run/local-" + rom.hash });
+      this.props.navigate("/run/local-" + rom.hash);
     });
   };
 }
 
-export default ListPage;
+// Class components can't use hooks, so pass in the router's navigate function.
+function ListPageWithNavigate() {
+  return <ListPage navigate={useNavigate()} />;
+}
+
+export default ListPageWithNavigate;

@@ -80,6 +80,12 @@ registerProcessor("nes-audio-processor", NESAudioProcessor);
 // 128 matches the AudioWorklet render quantum size.
 const BATCH_SIZE = 128;
 
+// The NES has to generate samples at the same rate as the AudioContext plays
+// them, or the pitch is wrong and the buffer keeps running out. Contexts
+// default to the rate of the audio hardware, which we don't know until one
+// has been created, so ask for a fixed rate instead.
+const SAMPLE_RATE = 48000;
+
 export default class Speakers {
   constructor({ onBufferUnderrun }) {
     this.onBufferUnderrun = onBufferUnderrun;
@@ -91,10 +97,7 @@ export default class Speakers {
   }
 
   getSampleRate() {
-    if (this.audioCtx) {
-      return this.audioCtx.sampleRate;
-    }
-    return 44100;
+    return SAMPLE_RATE;
   }
 
   // start() is async because audioWorklet.addModule() returns a promise.
@@ -104,12 +107,25 @@ export default class Speakers {
     if (!window.AudioContext) {
       return;
     }
-    this.audioCtx = new window.AudioContext();
+    const audioCtx = new window.AudioContext({ sampleRate: SAMPLE_RATE });
+    this.audioCtx = audioCtx;
 
     const blob = new Blob([workletCode], { type: "application/javascript" });
     const workletUrl = URL.createObjectURL(blob);
-    await this.audioCtx.audioWorklet.addModule(workletUrl);
-    URL.revokeObjectURL(workletUrl);
+    try {
+      await audioCtx.audioWorklet.addModule(workletUrl);
+    } catch (e) {
+      // Loading can fail because stop() closed the context: that's fine.
+      if (this.audioCtx === audioCtx) {
+        console.error("Failed to start audio.", e);
+      }
+      return;
+    } finally {
+      URL.revokeObjectURL(workletUrl);
+    }
+    // stop() may have been called while the worklet was loading (and then
+    // maybe start() again, with a new context).
+    if (this.audioCtx !== audioCtx) return;
 
     this.node = new AudioWorkletNode(this.audioCtx, "nes-audio-processor", {
       outputChannelCount: [2],

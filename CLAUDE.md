@@ -62,6 +62,9 @@ Tests use `node:test` + `node:assert/strict` (Node's built-in test runner):
 - `test/nes.spec.js` - Basic initialization, ROM loading, frame generation with regression testing using `croom.nes` test ROM, frame buffer validation, error handling
 - `test/cpu.spec.js` - Comprehensive CPU instruction testing (based on upstream wedNESday and nintengo test suites)
 - `test/mappers.spec.js` - Mapper functionality tests (ROM protection, SRAM writes, RAM mirroring)
+- `test/mapper-banking.spec.js` - MMC1/MMC3 (and variants) bank switching and the MMC3 scanline counter, on synthetic ROMs
+- `test/regressions.spec.js` - Regression tests for save states, PPU memory map, APU, ROM loading and Game Genie
+- `test/browser.spec.js` - `src/browser/` components, with small stand-ins for the browser APIs
 - `test/nestest.spec.js` - Full nestest.nes ROM harness with detailed error code mappings for all CPU instructions and addressing modes
 - `test/accuracycoin.spec.js` - AccuracyCoin test ROM harness (134 hardware accuracy tests)
 - `test/nes-test-roms-{cpu,ppu,apu,mappers}.spec.js` - blargg's test ROMs and others from the nes-test-roms collection (runner in `test/helpers/test-rom-runner.js`, which understands both the `$6000` status protocol and on-screen results, and can press reset and controller buttons)

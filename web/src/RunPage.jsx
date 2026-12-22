@@ -55,7 +55,7 @@ class RunPage extends Component {
             <button
               onClick={this.toggleControlsModal}
               className="border border-white text-white px-3 py-1 bg-transparent hover:bg-white hover:text-black mr-3 cursor-pointer disabled:opacity-50 disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-white"
-              disabled={!!this.state.error}
+              disabled={!this.state.running}
             >
               Controls
             </button>
@@ -164,6 +164,10 @@ class RunPage extends Component {
       if (isLocalROM) {
         this.setState({ romName: romInfo.name });
         const localROMData = localStorage.getItem("blob-" + romHash);
+        if (!localROMData) {
+          this.setState({ error: `ROM data is missing: ${romInfo.name}` });
+          return;
+        }
         this.handleLoaded(localROMData);
       } else {
         this.setState({ romName: romInfo.description });
@@ -220,6 +224,8 @@ class RunPage extends Component {
       error: error.message,
       running: false,
       paused: false,
+      // The controls modal needs a running emulator.
+      controlsModalOpen: false,
     });
   };
 

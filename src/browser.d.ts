@@ -3,7 +3,7 @@ import { NES } from "./nes";
 export interface BrowserOptions {
   /** The container element to render into. */
   container: HTMLElement;
-  /** ROM data to load immediately. If omitted, call loadROM() then start(). */
+  /** ROM data to load immediately. If omitted, call loadROM() later. */
   romData?: string | null;
   /** Called when the emulator encounters an error during frame execution. */
   onError?: (error: Error) => void;

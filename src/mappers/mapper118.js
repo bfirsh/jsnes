@@ -10,20 +10,16 @@ import Mapper4 from "./mapper4.js";
 class Mapper118 extends Mapper4 {
   static mapperName = "TxSROM";
 
-  constructor(nes) {
-    super(nes);
-    // Raw CHR register values (R0-R5) — bit 7 is used for nametable control
-    this.chrRegs = [0, 0, 0, 0, 0, 0];
-  }
-
   write(address, value) {
-    if (address === 0xa000) {
+    // (The MMC3 only looks at some of the address bits; see Mapper4.write().)
+    const register = address & 0xe001;
+    if (register === 0xa000) {
       // The standard MMC3 mirroring register is bypassed on TxSROM.
       // Nametable mirroring is instead controlled by bit 7 of CHR bank values.
       return;
     }
     super.write(address, value);
-    if (address === 0x8000) {
+    if (register === 0x8000) {
       // chrAddressSelect may have changed, which affects which CHR registers
       // control which nametables
       this.updateNametableMirroring();
@@ -31,16 +27,15 @@ class Mapper118 extends Mapper4 {
   }
 
   executeCommand(cmd, arg) {
+    super.executeCommand(cmd, arg);
     if (cmd <= 5) {
-      // CHR bank command: store the raw value, then mask bit 7 before passing
-      // to the parent for CHR banking (bit 7 goes to CIRAM A10, not CHR A17)
-      this.chrRegs[cmd] = arg;
-      super.executeCommand(cmd, arg & 0x7f);
       this.updateNametableMirroring();
-    } else {
-      // PRG bank commands pass through unchanged
-      super.executeCommand(cmd, arg);
     }
+  }
+
+  // Bit 7 of the bank number goes to CIRAM A10, not CHR A17.
+  loadChrBank(bank, address) {
+    super.loadChrBank(bank & 0x7f, address);
   }
 
   // Update nametable mirroring based on bit 7 of CHR register values.
@@ -56,17 +51,17 @@ class Mapper118 extends Mapper4 {
     let ppu = this.nes.ppu;
 
     if (this.chrAddressSelect === 0) {
-      let nt01 = (this.chrRegs[0] >> 7) & 1;
-      let nt23 = (this.chrRegs[1] >> 7) & 1;
+      let nt01 = (this.bankRegs[0] >> 7) & 1;
+      let nt23 = (this.bankRegs[1] >> 7) & 1;
       ppu.ntable1[0] = nt01;
       ppu.ntable1[1] = nt01;
       ppu.ntable1[2] = nt23;
       ppu.ntable1[3] = nt23;
     } else {
-      ppu.ntable1[0] = (this.chrRegs[2] >> 7) & 1;
-      ppu.ntable1[1] = (this.chrRegs[3] >> 7) & 1;
-      ppu.ntable1[2] = (this.chrRegs[4] >> 7) & 1;
-      ppu.ntable1[3] = (this.chrRegs[5] >> 7) & 1;
+      ppu.ntable1[0] = (this.bankRegs[2] >> 7) & 1;
+      ppu.ntable1[1] = (this.bankRegs[3] >> 7) & 1;
+      ppu.ntable1[2] = (this.bankRegs[4] >> 7) & 1;
+      ppu.ntable1[3] = (this.bankRegs[5] >> 7) & 1;
     }
 
     // Update VRAM mirror table to match ntable1 settings
@@ -86,15 +81,12 @@ class Mapper118 extends Mapper4 {
     this.updateNametableMirroring();
   }
 
-  toJSON() {
-    let s = super.toJSON();
-    s.chrRegs = this.chrRegs.slice();
-    return s;
-  }
-
   fromJSON(s) {
     super.fromJSON(s);
-    this.chrRegs = s.chrRegs;
+    if (!s.bankRegs && s.chrRegs) {
+      // Older save states only have the CHR bank registers.
+      this.bankRegs = [...s.chrRegs, null, null];
+    }
     this.updateNametableMirroring();
   }
 }

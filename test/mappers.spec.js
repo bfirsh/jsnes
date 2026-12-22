@@ -263,8 +263,9 @@ describe("MMC1 (Mapper 1)", function () {
     writeMmc1Register(nes.mmap, 0xa000, 0x10);
     assertPrgBanks(nes, 3, 7);
 
+    // Mode 2: first bank fixed at $8000, and the selected one at $C000.
     writeMmc1Register(nes.mmap, 0x8000, 0x08);
-    assertPrgBanks(nes, 3, 7);
+    assertPrgBanks(nes, 0, 3);
   });
 
   it("preserves legacy high-bit banking for 64-bank MMC1 images", function () {

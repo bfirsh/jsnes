@@ -45,7 +45,10 @@ const RomLibrary = {
           added: Date.now(),
         };
 
-        const newRomInfo = JSON.stringify(existingLibrary.concat([rom]));
+        // Replace the existing entry if this ROM has been added before.
+        const newRomInfo = JSON.stringify(
+          existingLibrary.filter((r) => r.hash !== hash).concat([rom]),
+        );
 
         localStorage.setItem("savedRomInfo", newRomInfo);
         localStorage.setItem("blob-" + hash, byteString);

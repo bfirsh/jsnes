@@ -8,25 +8,24 @@ import Mapper0 from "./mapper0.js";
 // See https://www.nesdev.org/wiki/MMC3
 class Mapper4 extends Mapper0 {
   static mapperName = "MMC3";
-  static CMD_SEL_2_1K_VROM_0000 = 0;
-  static CMD_SEL_2_1K_VROM_0800 = 1;
-  static CMD_SEL_1K_VROM_1000 = 2;
-  static CMD_SEL_1K_VROM_1400 = 3;
-  static CMD_SEL_1K_VROM_1800 = 4;
-  static CMD_SEL_1K_VROM_1C00 = 5;
-  static CMD_SEL_ROM_PAGE1 = 6;
-  static CMD_SEL_ROM_PAGE2 = 7;
 
   constructor(nes) {
     super(nes);
+    // $8000: which bank register the next $8001 write goes to, and the
+    // layout of the PRG and CHR banks.
     this.command = 0;
     this.prgAddressSelect = 0;
     this.chrAddressSelect = 0;
-    this.pageNumber = 0;
+    // The bank registers, R0-R7: two 2 KB CHR banks, four 1 KB CHR banks and
+    // two 8 KB PRG banks. The initial values match loadROM(). null means
+    // unknown, after loading a save state from a version that didn't save
+    // them.
+    this.bankRegs = [0, 2, 4, 5, 6, 7, 0, 1];
+    // Scanline counter (see clockIrqCounter()).
     this.irqCounter = 0;
     this.irqLatchValue = 0;
+    this.irqReload = false;
     this.irqEnable = 0;
-    this.prgAddressChanged = false;
   }
 
   write(address, value) {
@@ -38,14 +37,23 @@ class Mapper4 extends Mapper0 {
 
     switch (address & 0xe001) {
       case 0x8000: {
-        // Command/Address Select register
+        // Bank select. Bit 6 swaps the PRG banks at $8000 and $C000, and
+        // bit 7 swaps the two halves of the pattern tables. Both take effect
+        // immediately, using the banks already in the registers.
+        const prgSelect = (value >> 6) & 1;
+        const chrSelect = (value >> 7) & 1;
+        const prgChanged = prgSelect !== this.prgAddressSelect;
+        const chrChanged = chrSelect !== this.chrAddressSelect;
         this.command = value & 7;
-        const tmp = (value >> 6) & 1;
-        if (tmp !== this.prgAddressSelect) {
-          this.prgAddressChanged = true;
+        this.prgAddressSelect = prgSelect;
+        this.chrAddressSelect = chrSelect;
+        if (prgChanged) {
+          this._mapFixedPrgBank();
+          this._mapBank(6);
         }
-        this.prgAddressSelect = tmp;
-        this.chrAddressSelect = (value >> 7) & 1;
+        if (chrChanged) {
+          for (let reg = 0; reg < 6; reg++) this._mapBank(reg);
+        }
         break;
       }
 
@@ -55,7 +63,9 @@ class Mapper4 extends Mapper0 {
         break;
 
       case 0xa000:
-        // Mirroring select
+        // Mirroring select. Cartridges with their own RAM for four
+        // nametables (e.g. Gauntlet) aren't affected by it.
+        if (this.nes.rom.fourScreen) break;
         if ((value & 1) !== 0) {
           this.nes.ppu.setMirroring(this.nes.rom.HORIZONTAL_MIRRORING);
         } else {
@@ -70,14 +80,15 @@ class Mapper4 extends Mapper0 {
         break;
 
       case 0xc000:
-        // IRQ Counter register
-        this.irqCounter = value;
-        //nes.ppu.mapperIrqCounter = 0;
+        // IRQ latch: the value the counter gets reloaded with.
+        this.irqLatchValue = value;
         break;
 
       case 0xc001:
-        // IRQ Latch register
-        this.irqLatchValue = value;
+        // IRQ reload: reload the counter from the latch the next time it's
+        // clocked. (The value written doesn't matter.)
+        this.irqCounter = 0;
+        this.irqReload = true;
         break;
 
       case 0xe000:
@@ -98,100 +109,50 @@ class Mapper4 extends Mapper0 {
     }
   }
 
+  // Set bank register R0-R7.
   executeCommand(cmd, arg) {
-    switch (cmd) {
-      case Mapper4.CMD_SEL_2_1K_VROM_0000:
-        // Select 2 1KB VROM pages at 0x0000:
-        if (this.chrAddressSelect === 0) {
-          this.load1kVromBank(arg, 0x0000);
-          this.load1kVromBank(arg + 1, 0x0400);
-        } else {
-          this.load1kVromBank(arg, 0x1000);
-          this.load1kVromBank(arg + 1, 0x1400);
-        }
-        break;
+    this.bankRegs[cmd] = arg;
+    this._mapBank(cmd);
+  }
 
-      case Mapper4.CMD_SEL_2_1K_VROM_0800:
-        // Select 2 1KB VROM pages at 0x0800:
-        if (this.chrAddressSelect === 0) {
-          this.load1kVromBank(arg, 0x0800);
-          this.load1kVromBank(arg + 1, 0x0c00);
-        } else {
-          this.load1kVromBank(arg, 0x1800);
-          this.load1kVromBank(arg + 1, 0x1c00);
-        }
-        break;
+  // Map the bank selected by register R0-R7 into the CPU's or PPU's memory.
+  // See https://www.nesdev.org/wiki/MMC3#Bank_select_($8000-$9FFE,_even)
+  _mapBank(reg) {
+    const bank = this.bankRegs[reg];
+    if (bank === null) return;
 
-      case Mapper4.CMD_SEL_1K_VROM_1000:
-        // Select 1K VROM Page at 0x1000:
-        if (this.chrAddressSelect === 0) {
-          this.load1kVromBank(arg, 0x1000);
-        } else {
-          this.load1kVromBank(arg, 0x0000);
-        }
-        break;
-
-      case Mapper4.CMD_SEL_1K_VROM_1400:
-        // Select 1K VROM Page at 0x1400:
-        if (this.chrAddressSelect === 0) {
-          this.load1kVromBank(arg, 0x1400);
-        } else {
-          this.load1kVromBank(arg, 0x0400);
-        }
-        break;
-
-      case Mapper4.CMD_SEL_1K_VROM_1800:
-        // Select 1K VROM Page at 0x1800:
-        if (this.chrAddressSelect === 0) {
-          this.load1kVromBank(arg, 0x1800);
-        } else {
-          this.load1kVromBank(arg, 0x0800);
-        }
-        break;
-
-      case Mapper4.CMD_SEL_1K_VROM_1C00:
-        // Select 1K VROM Page at 0x1C00:
-        if (this.chrAddressSelect === 0) {
-          this.load1kVromBank(arg, 0x1c00);
-        } else {
-          this.load1kVromBank(arg, 0x0c00);
-        }
-        break;
-
-      case Mapper4.CMD_SEL_ROM_PAGE1:
-        if (this.prgAddressChanged) {
-          // Load the two hardwired banks:
-          if (this.prgAddressSelect === 0) {
-            this.load8kRomBank((this.nes.rom.romCount - 1) * 2, 0xc000);
-          } else {
-            this.load8kRomBank((this.nes.rom.romCount - 1) * 2, 0x8000);
-          }
-          this.prgAddressChanged = false;
-        }
-
-        // Select first switchable ROM page:
-        if (this.prgAddressSelect === 0) {
-          this.load8kRomBank(arg, 0x8000);
-        } else {
-          this.load8kRomBank(arg, 0xc000);
-        }
-        break;
-
-      case Mapper4.CMD_SEL_ROM_PAGE2:
-        // Select second switchable ROM page:
-        this.load8kRomBank(arg, 0xa000);
-
-        // hardwire appropriate bank:
-        if (this.prgAddressChanged) {
-          // Load the two hardwired banks:
-          if (this.prgAddressSelect === 0) {
-            this.load8kRomBank((this.nes.rom.romCount - 1) * 2, 0xc000);
-          } else {
-            this.load8kRomBank((this.nes.rom.romCount - 1) * 2, 0x8000);
-          }
-          this.prgAddressChanged = false;
-        }
+    if (reg === 6) {
+      // 8 KB PRG bank at $8000, or $C000 if swapped.
+      this.load8kRomBank(bank, this.prgAddressSelect === 0 ? 0x8000 : 0xc000);
+    } else if (reg === 7) {
+      this.load8kRomBank(bank, 0xa000);
+    } else if (reg < 2) {
+      // 2 KB CHR banks, normally in the first pattern table. The bank number
+      // is in units of 1 KB, with the low bit ignored.
+      const base =
+        (this.chrAddressSelect === 0 ? 0x0000 : 0x1000) + reg * 0x800;
+      this.loadChrBank(bank & ~1, base);
+      this.loadChrBank(bank | 1, base + 0x400);
+    } else {
+      // 1 KB CHR banks, normally in the second pattern table.
+      const base = this.chrAddressSelect === 0 ? 0x1000 : 0x0000;
+      this.loadChrBank(bank, base + (reg - 2) * 0x400);
     }
+  }
+
+  // The second-to-last PRG bank is always mapped, at whichever of $8000 and
+  // $C000 isn't switchable.
+  _mapFixedPrgBank() {
+    this.load8kRomBank(
+      (this.nes.rom.romCount - 1) * 2,
+      this.prgAddressSelect === 0 ? 0xc000 : 0x8000,
+    );
+  }
+
+  // Map a 1 KB CHR bank. MMC3 variants that wire up the bank number's bits
+  // differently override this.
+  loadChrBank(bank, address) {
+    this.load1kVromBank(bank, address);
   }
 
   loadROM() {
@@ -217,22 +178,29 @@ class Mapper4 extends Mapper0 {
     this.nes.cpu.requestIrq(this.nes.cpu.IRQ_RESET);
   }
 
-  // See Mapper0.irqClocksUntilIrq(). The counter only counts while IRQs
-  // are enabled, and the IRQ fires when it goes below 0.
+  // See Mapper0.irqClocksUntilIrq().
   irqClocksUntilIrq() {
     if (this.irqEnable !== 1) return Infinity;
-    return this.irqCounter > 0 ? this.irqCounter + 1 : 1;
+    if (this.irqCounter === 0 || this.irqReload) {
+      // The next clock reloads the counter, which then counts down to 0.
+      return this.irqLatchValue + 1;
+    }
+    return this.irqCounter;
   }
 
+  // The counter is reloaded from the latch when it's 0 (or a reload was
+  // requested), and otherwise counts down. An IRQ is raised if that leaves it
+  // at 0. It keeps counting while IRQs are disabled.
+  // See https://www.nesdev.org/wiki/MMC3#IRQ_Specifics
   clockIrqCounter() {
-    if (this.irqEnable === 1) {
+    if (this.irqCounter === 0 || this.irqReload) {
+      this.irqCounter = this.irqLatchValue;
+      this.irqReload = false;
+    } else {
       this.irqCounter--;
-      if (this.irqCounter < 0) {
-        // Trigger IRQ:
-        //nes.getCpu().doIrq();
-        this.nes.cpu.requestIrq(this.nes.cpu.IRQ_NORMAL);
-        this.irqCounter = this.irqLatchValue;
-      }
+    }
+    if (this.irqCounter === 0 && this.irqEnable === 1) {
+      this.nes.cpu.requestIrq(this.nes.cpu.IRQ_NORMAL);
     }
   }
 
@@ -241,11 +209,11 @@ class Mapper4 extends Mapper0 {
     s.command = this.command;
     s.prgAddressSelect = this.prgAddressSelect;
     s.chrAddressSelect = this.chrAddressSelect;
-    s.pageNumber = this.pageNumber;
+    s.bankRegs = this.bankRegs.slice();
     s.irqCounter = this.irqCounter;
     s.irqLatchValue = this.irqLatchValue;
     s.irqEnable = this.irqEnable;
-    s.prgAddressChanged = this.prgAddressChanged;
+    s.irqReload = this.irqReload;
     return s;
   }
 
@@ -254,11 +222,11 @@ class Mapper4 extends Mapper0 {
     this.command = s.command;
     this.prgAddressSelect = s.prgAddressSelect;
     this.chrAddressSelect = s.chrAddressSelect;
-    this.pageNumber = s.pageNumber;
+    this.bankRegs = s.bankRegs ? s.bankRegs.slice() : new Array(8).fill(null);
     this.irqCounter = s.irqCounter;
     this.irqLatchValue = s.irqLatchValue;
     this.irqEnable = s.irqEnable;
-    this.prgAddressChanged = s.prgAddressChanged;
+    this.irqReload = s.irqReload === true;
   }
 }
 

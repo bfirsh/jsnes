@@ -30,7 +30,8 @@ export class NES {
   zapperMove: (x: number, y: number) => void;
   zapperFireDown: () => void;
   zapperFireUp: () => void;
-  getFPS: () => number;
+  /** Frames per second since the last call, or null on the first call. */
+  getFPS: () => number | null;
   reloadROM: () => void;
   loadROM: (data: string | Buffer | Uint8Array | ArrayBuffer) => void;
   setFramerate: (rate: number) => void;

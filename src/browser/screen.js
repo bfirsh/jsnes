@@ -28,7 +28,9 @@ export default class Screen {
       if (this.onMouseUp) this.onMouseUp();
     };
     this.canvas.addEventListener("mousedown", this._handleMouseDown);
-    this.canvas.addEventListener("mouseup", this._handleMouseUp);
+    // On the document, so that the trigger is released even if the mouse has
+    // moved off the canvas.
+    document.addEventListener("mouseup", this._handleMouseUp);
 
     this._initCanvas();
   }
@@ -96,7 +98,7 @@ export default class Screen {
 
   destroy() {
     this.canvas.removeEventListener("mousedown", this._handleMouseDown);
-    this.canvas.removeEventListener("mouseup", this._handleMouseUp);
+    document.removeEventListener("mouseup", this._handleMouseUp);
     this.canvas.parentNode.removeChild(this.canvas);
   }
 }

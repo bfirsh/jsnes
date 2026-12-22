@@ -38,6 +38,9 @@ class NES {
       2: new Controller(),
     };
 
+    // Host frame rate set with setFramerate(), or null for the default.
+    this.frameRate = null;
+
     this.fpsFrameCount = 0;
     this.rom = null;
     this.romData = null;
@@ -65,6 +68,11 @@ class NES {
     this.papu = new PAPU(this);
     this.cpu.ppu = this.ppu;
     this.cpu.papu = this.papu;
+    // The frame rate is a property of the host, not of the console, so it
+    // survives a power cycle.
+    if (this.frameRate !== null) {
+      this.papu.setFrameRate(this.frameRate);
+    }
 
     this.mmap = null;
     if (this.rom !== null) {
@@ -160,6 +168,12 @@ class NES {
   loadROM(data) {
     const rom = new ROM(this);
     rom.load(data);
+    if (!rom.mapperSupported()) {
+      throw new Error(`Unsupported mapper: ${rom.mapperType}`);
+    }
+    if (rom.romCount < 1) {
+      throw new Error("Invalid ROM: it contains no PRG-ROM.");
+    }
 
     this.rom = rom;
     this.romData = data;
@@ -172,6 +186,7 @@ class NES {
   // calls frame() less often (e.g. 30fps), the sample timer must fire more
   // frequently per CPU cycle so each frame still fills the audio buffer.
   setFramerate(rate) {
+    this.frameRate = rate;
     this.papu.setFrameRate(rate);
   }
 

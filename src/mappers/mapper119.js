@@ -36,96 +36,14 @@ class Mapper119 extends Mapper4 {
     this.chrRamSlots = [-1, -1, -1, -1, -1, -1, -1, -1];
   }
 
-  executeCommand(cmd, arg) {
-    switch (cmd) {
-      case Mapper4.CMD_SEL_2_1K_VROM_0000: {
-        // Select 2 consecutive 1KB banks at $0000/$0400 (or $1000/$1400)
-        let base = this.chrAddressSelect === 0 ? 0x0000 : 0x1000;
-        if (arg & 0x40) {
-          let bank = arg & 0x06; // 2KB-aligned within CHR RAM
-          this.load1kChrRamBank(bank, base);
-          this.load1kChrRamBank(bank + 1, base + 0x0400);
-        } else {
-          let bank = arg & 0x3f;
-          this.saveChrRamSlot(base);
-          this.saveChrRamSlot(base + 0x0400);
-          this.chrRamSlots[base >> 10] = -1;
-          this.chrRamSlots[(base >> 10) + 1] = -1;
-          this.load1kVromBank(bank, base);
-          this.load1kVromBank(bank + 1, base + 0x0400);
-        }
-        break;
-      }
-
-      case Mapper4.CMD_SEL_2_1K_VROM_0800: {
-        let base = this.chrAddressSelect === 0 ? 0x0800 : 0x1800;
-        if (arg & 0x40) {
-          let bank = arg & 0x06;
-          this.load1kChrRamBank(bank, base);
-          this.load1kChrRamBank(bank + 1, base + 0x0400);
-        } else {
-          let bank = arg & 0x3f;
-          this.saveChrRamSlot(base);
-          this.saveChrRamSlot(base + 0x0400);
-          this.chrRamSlots[base >> 10] = -1;
-          this.chrRamSlots[(base >> 10) + 1] = -1;
-          this.load1kVromBank(bank, base);
-          this.load1kVromBank(bank + 1, base + 0x0400);
-        }
-        break;
-      }
-
-      case Mapper4.CMD_SEL_1K_VROM_1000: {
-        let base = this.chrAddressSelect === 0 ? 0x1000 : 0x0000;
-        if (arg & 0x40) {
-          this.load1kChrRamBank(arg & 0x07, base);
-        } else {
-          this.saveChrRamSlot(base);
-          this.chrRamSlots[base >> 10] = -1;
-          this.load1kVromBank(arg & 0x3f, base);
-        }
-        break;
-      }
-
-      case Mapper4.CMD_SEL_1K_VROM_1400: {
-        let base = this.chrAddressSelect === 0 ? 0x1400 : 0x0400;
-        if (arg & 0x40) {
-          this.load1kChrRamBank(arg & 0x07, base);
-        } else {
-          this.saveChrRamSlot(base);
-          this.chrRamSlots[base >> 10] = -1;
-          this.load1kVromBank(arg & 0x3f, base);
-        }
-        break;
-      }
-
-      case Mapper4.CMD_SEL_1K_VROM_1800: {
-        let base = this.chrAddressSelect === 0 ? 0x1800 : 0x0800;
-        if (arg & 0x40) {
-          this.load1kChrRamBank(arg & 0x07, base);
-        } else {
-          this.saveChrRamSlot(base);
-          this.chrRamSlots[base >> 10] = -1;
-          this.load1kVromBank(arg & 0x3f, base);
-        }
-        break;
-      }
-
-      case Mapper4.CMD_SEL_1K_VROM_1C00: {
-        let base = this.chrAddressSelect === 0 ? 0x1c00 : 0x0c00;
-        if (arg & 0x40) {
-          this.load1kChrRamBank(arg & 0x07, base);
-        } else {
-          this.saveChrRamSlot(base);
-          this.chrRamSlots[base >> 10] = -1;
-          this.load1kVromBank(arg & 0x3f, base);
-        }
-        break;
-      }
-
-      default:
-        // PRG commands (6, 7) pass through to MMC3
-        super.executeCommand(cmd, arg);
+  // Bit 6 of the bank number selects CHR RAM instead of CHR ROM.
+  loadChrBank(bank, address) {
+    if (bank & 0x40) {
+      this.load1kChrRamBank(bank & 0x07, address);
+    } else {
+      this.saveChrRamSlot(address);
+      this.chrRamSlots[address >> 10] = -1;
+      this.load1kVromBank(bank & 0x3f, address);
     }
   }
 
@@ -152,6 +70,11 @@ class Mapper119 extends Mapper4 {
 
     // Save the old CHR RAM content if this slot had a different bank mapped
     this.saveChrRamSlot(address);
+    // The new bank may still be mapped at another slot, with changes that
+    // haven't been copied back yet.
+    for (let i = 0; i < 8; i++) {
+      if (this.chrRamSlots[i] === bank) this.saveChrRamSlot(i << 10);
+    }
 
     let slot = address >> 10;
     this.chrRamSlots[slot] = bank;
@@ -216,7 +139,7 @@ class Mapper119 extends Mapper4 {
   fromJSON(s) {
     super.fromJSON(s);
     this.chrRam = new Uint8Array(s.chrRam);
-    this.chrRamSlots = s.chrRamSlots;
+    this.chrRamSlots = s.chrRamSlots.slice();
     // Rebuild all CHR RAM tile data
     for (let bank = 0; bank < 8; bank++) {
       this.rebuildChrRamTiles(bank);

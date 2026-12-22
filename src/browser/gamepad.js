@@ -3,6 +3,8 @@ export default class GamepadController {
     this.onButtonDown = options.onButtonDown;
     this.onButtonUp = options.onButtonUp;
     this.gamepadState = [];
+    // The NES buttons held down by each gamepad, as [player, buttonId].
+    this.heldButtons = [];
     this.buttonCallback = null;
   }
 
@@ -33,6 +35,29 @@ export default class GamepadController {
     return 1;
   };
 
+  // Release the buttons that were held on a gamepad that has been unplugged,
+  // since it can't tell us that they were let go.
+  _handleDisconnect = (gamepadIndex) => {
+    for (const [player, buttonId] of this.heldButtons[gamepadIndex] || []) {
+      this.onButtonUp(player, buttonId);
+    }
+    delete this.heldButtons[gamepadIndex];
+    delete this.gamepadState[gamepadIndex];
+  };
+
+  _press = (gamepadIndex, player, buttonId) => {
+    this.heldButtons[gamepadIndex] ??= [];
+    this.heldButtons[gamepadIndex].push([player, buttonId]);
+    this.onButtonDown(player, buttonId);
+  };
+
+  _release = (gamepadIndex, player, buttonId) => {
+    this.heldButtons[gamepadIndex] = (
+      this.heldButtons[gamepadIndex] || []
+    ).filter(([p, b]) => p !== player || b !== buttonId);
+    this.onButtonUp(player, buttonId);
+  };
+
   poll = () => {
     const gamepads = navigator.getGamepads
       ? navigator.getGamepads()
@@ -40,11 +65,14 @@ export default class GamepadController {
 
     const usedPlayers = [];
 
-    for (let gamepadIndex = 0; gamepadIndex < gamepads.length; gamepadIndex++) {
+    // (The browser's list can get shorter when a gamepad is unplugged.)
+    const count = Math.max(gamepads.length, this.gamepadState.length);
+    for (let gamepadIndex = 0; gamepadIndex < count; gamepadIndex++) {
       const gamepad = gamepads[gamepadIndex];
       const previousGamepad = this.gamepadState[gamepadIndex];
 
       if (!gamepad) {
+        if (previousGamepad) this._handleDisconnect(gamepadIndex);
         continue;
       }
 
@@ -112,9 +140,17 @@ export default class GamepadController {
                 const previousButton = previousButtons[code];
 
                 if (button.pressed && !previousButton.pressed) {
-                  this.onButtonDown(playerNumber, configButton.buttonId);
+                  this._press(
+                    gamepadIndex,
+                    playerNumber,
+                    configButton.buttonId,
+                  );
                 } else if (!button.pressed && previousButton.pressed) {
-                  this.onButtonUp(playerNumber, configButton.buttonId);
+                  this._release(
+                    gamepadIndex,
+                    playerNumber,
+                    configButton.buttonId,
+                  );
                 }
               } else if (configButton.type === "axis") {
                 const code = configButton.code;
@@ -125,14 +161,22 @@ export default class GamepadController {
                   axis === configButton.value &&
                   previousAxis !== configButton.value
                 ) {
-                  this.onButtonDown(playerNumber, configButton.buttonId);
+                  this._press(
+                    gamepadIndex,
+                    playerNumber,
+                    configButton.buttonId,
+                  );
                 }
 
                 if (
                   axis !== configButton.value &&
                   previousAxis === configButton.value
                 ) {
-                  this.onButtonUp(playerNumber, configButton.buttonId);
+                  this._release(
+                    gamepadIndex,
+                    playerNumber,
+                    configButton.buttonId,
+                  );
                 }
               }
             }
@@ -168,6 +212,7 @@ export default class GamepadController {
         gamepadConfig = JSON.parse(gamepadConfig);
       }
     } catch (e) {
+      gamepadConfig = null; // Not valid JSON: ignore it.
       console.warn("Failed to get gamepadConfig from localStorage.", e);
     }
 
@@ -175,9 +220,10 @@ export default class GamepadController {
   };
 
   setGamepadConfig = (gamepadConfig) => {
+    // Use the new config even if it can't be saved for next time.
+    this.gamepadConfig = gamepadConfig;
     try {
       localStorage.setItem("gamepadConfig", JSON.stringify(gamepadConfig));
-      this.gamepadConfig = gamepadConfig;
     } catch (e) {
       console.warn("Failed to set gamepadConfig in localStorage.", e);
     }

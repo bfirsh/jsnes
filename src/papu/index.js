@@ -1135,8 +1135,9 @@ class PAPU {
   }
 
   static JSON_PROPERTIES = [
+    // (sampleRate and sampleTimerMax aren't saved: they describe the host's
+    // audio output, which can differ from where the state was saved.)
     "channelEnableValue",
-    "sampleRate",
     "frameIrqEnabled",
     "frameIrqActive",
     "frameIrqClearPending",
@@ -1150,7 +1151,6 @@ class PAPU {
     "frameStep",
     "countSequence",
     "sampleTimer",
-    "sampleTimerMax",
     "sampleCount",
     "triValue",
     "smpSquare1",

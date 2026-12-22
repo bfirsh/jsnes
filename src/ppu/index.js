@@ -338,9 +338,22 @@ class PPU {
     return this.vramMem[this.vramMirrorTable[address]];
   }
 
+  // Resolve the PPU's fixed mirrors of an address in $2000-$3FFF, which are
+  // the same whatever the cartridge does: the 32 bytes of palette RAM repeat
+  // throughout $3F00-$3FFF, and $3000-$3EFF is a copy of the nametables at
+  // $2000-$2EFF (vramMirrorTable then applies the cartridge's nametable
+  // mirroring to those).
+  // See https://www.nesdev.org/wiki/PPU_memory_map
+  _decodeAddress(address) {
+    if (address >= 0x3f00) return 0x3f00 | (address & 0x1f);
+    if (address >= 0x3000) return address - 0x1000;
+    return address;
+  }
+
   // Writes to PPU memory, taking mirroring into account.
   mirroredWrite(address, value) {
-    if (address >= 0x3f00 && address < 0x3f20) {
+    address = this._decodeAddress(address);
+    if (address >= 0x3f00) {
       // Palette RAM. The backdrop entries of the sprite palettes
       // ($3F10/$3F14/$3F18/$3F1C) are mirrors of the background ones.
       if ((address & 0x03) === 0) {
@@ -440,9 +453,8 @@ class PPU {
     this.f_bgClipping = (value >> 1) & 1;
     this.f_dispType = value & 1;
 
-    if (this.f_dispType === 0) {
-      this.palTable.setEmphasis(this.f_color);
-    }
+    // (Color emphasis applies in greyscale mode too.)
+    this.palTable.setEmphasis(this.f_color);
     this.updatePalettes();
 
     // The rendering pipeline notices the change a couple of dots later.
@@ -603,7 +615,9 @@ class PPU {
         this.vramBufferedReadValue = this.vramMem[address];
         this.nes.mmap.latchAccess(address);
       } else {
-        this.vramBufferedReadValue = this.mirroredLoad(address);
+        this.vramBufferedReadValue = this.mirroredLoad(
+          this._decodeAddress(address),
+        );
       }
     } else {
       // Palette RAM is returned directly (6 bits, the top 2 bits are PPU
@@ -2553,14 +2567,17 @@ class PPU {
     this.catchUp();
     this._materializeSprites();
     let state = toJSON(this);
-    state.vramMirrorTable = this.vramMirrorTable;
+    // (A plain array, as typed arrays don't survive JSON.stringify().)
+    state.vramMirrorTable = Array.from(this.vramMirrorTable);
     return state;
   }
 
   fromJSON(state) {
     fromJSON(this, state);
     if (state.vramMirrorTable) {
-      this.vramMirrorTable.set(state.vramMirrorTable);
+      // Older states that have been through JSON contain an object with the
+      // indexes as keys ({"0": 0, "1": 1, ...}) rather than an array.
+      this.vramMirrorTable.set(Object.values(state.vramMirrorTable));
     }
     this.dotTarget = 0;
     this.dotsRun = 0;
@@ -2570,12 +2587,15 @@ class PPU {
     cpu.ppuCycles = cpu.cycles;
     cpu.nextEvent = 0;
     // Rebuild derived state.
+    // (With new tiles: the ones in ptTile now can belong to the ROM's own
+    // decoded CHR banks, which mustn't be overwritten.)
+    for (let i = 0; i < 512; i++) {
+      this.ptTile[i] = new Tile();
+    }
     for (let i = 0; i < 0x2000; i++) {
       this.patternWrite(i, this.vramMem[i]);
     }
-    if (this.f_dispType === 0) {
-      this.palTable.setEmphasis(this.f_color);
-    }
+    this.palTable.setEmphasis(this.f_color);
     this.updatePalettes();
   }
 }

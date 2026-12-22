@@ -94,10 +94,16 @@ class ChannelSquare {
         // Calculate result from shifter:
         this.sweepCarry = false;
         if (this.sweepMode === 0) {
-          this.progTimerMax += this.progTimerMax >> this.sweepShiftAmount;
-          if (this.progTimerMax > 0x7ff) {
-            this.progTimerMax = 4095;
+          const target =
+            this.progTimerMax + (this.progTimerMax >> this.sweepShiftAmount);
+          if (target > 0x7ff) {
+            // The new period doesn't fit in the 11-bit timer. This mutes the
+            // channel (see updateSampleValue()), but leaves the period as it
+            // is, so it's audible again if the sweep is changed.
+            // See https://www.nesdev.org/wiki/APU_Sweep#Muting
             this.sweepCarry = true;
+          } else {
+            this.progTimerMax = target;
           }
         } else {
           this.progTimerMax =
@@ -168,6 +174,10 @@ class ChannelSquare {
       }
 
       this.envReset = true;
+      // This also restarts the waveform from its first step.
+      // See https://www.nesdev.org/wiki/APU_Pulse
+      this.squareCounter = 0;
+      this.updateSampleValue();
     }
   }
 

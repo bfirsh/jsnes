@@ -37,6 +37,7 @@ export default class KeyboardController {
         keys = JSON.parse(keys);
       }
     } catch (e) {
+      keys = null; // Not valid JSON: use the default keys.
       console.warn("Failed to get keys from localStorage.", e);
     }
 
@@ -44,9 +45,10 @@ export default class KeyboardController {
   };
 
   setKeys = (newKeys) => {
+    // Use the new keys even if they can't be saved for next time.
+    this.keys = newKeys;
     try {
       localStorage.setItem("keys", JSON.stringify(newKeys));
-      this.keys = newKeys;
     } catch (e) {
       console.warn("Failed to set keys in localStorage.", e);
     }

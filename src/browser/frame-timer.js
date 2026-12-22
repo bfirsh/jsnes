@@ -8,6 +8,11 @@ try {
 
 const FPS = 60.098;
 
+// If animation frames stop for longer than this many NES frames (e.g. the
+// computer was asleep), carry on from where we were instead of running all
+// the missed frames at once.
+const MAX_CATCH_UP_FRAMES = 60;
+
 export default class FrameTimer {
   constructor(props) {
     // Run at 60 FPS
@@ -15,12 +20,13 @@ export default class FrameTimer {
     // Run on animation frame
     this.onWriteFrame = props.onWriteFrame;
     this.onAnimationFrame = this.onAnimationFrame.bind(this);
-    this.running = true;
+    this.running = false;
     this.interval = 1e3 / FPS;
     this.lastFrameTime = false;
   }
 
   start() {
+    if (this.running) return;
     this.running = true;
     this.requestAnimationFrame();
   }
@@ -36,8 +42,14 @@ export default class FrameTimer {
   }
 
   generateFrame() {
+    // Extra frames that were already scheduled can arrive after stop().
+    if (!this.running) return;
     this.onGenerateFrame();
-    this.lastFrameTime += this.interval;
+    // (lastFrameTime is false until the first animation frame, and again if
+    // onGenerateFrame() stopped the timer.)
+    if (this.lastFrameTime !== false) {
+      this.lastFrameTime += this.interval;
+    }
   }
 
   onAnimationFrame = (time) => {
@@ -50,7 +62,7 @@ export default class FrameTimer {
     let newFrameTime = time - excess;
 
     // first frame, do nothing
-    if (!this.lastFrameTime) {
+    if (this.lastFrameTime === false) {
       this.lastFrameTime = newFrameTime;
       return;
     }
@@ -62,6 +74,11 @@ export default class FrameTimer {
     // This can happen a lot on a 144Hz display
     if (numFrames <= 0) {
       return;
+    }
+
+    if (numFrames > MAX_CATCH_UP_FRAMES) {
+      this.lastFrameTime = newFrameTime - this.interval;
+      numFrames = 1;
     }
 
     // update display on first frame only
