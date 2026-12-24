@@ -235,6 +235,40 @@ describe("GameGenie", function () {
       assert.strictEqual(nes.cpu.load(addr), 0x42);
     });
 
+    it("applies ROM patches to sprite DMA but leaves RAM alone", function () {
+      const nes = new NES();
+      nes.loadROM(fs.readFileSync("roms/croom/croom.nes"));
+      const { cpu, ppu, gameGenie } = nes;
+      const original = cpu.read(0xe000);
+      const patched = original ^ 0xff;
+      gameGenie.addPatch(0x6000, patched, original);
+
+      // The next CPU read lets DMA take the bus and copy the page to OAM.
+      cpu.write(0x4014, 0xe0);
+      cpu.read(0);
+      assert.equal(ppu.spriteMem[0], patched);
+
+      // Cartridge RAM at $6000 shares the low 15 address bits with $E000.
+      cpu.write(0x6000, original);
+      cpu.write(0x4014, 0x60);
+      cpu.read(0);
+      assert.equal(ppu.spriteMem[0], original);
+    });
+
+    it("applies ROM patches to DMC sample fetches", function () {
+      const nes = new NES();
+      nes.loadROM(fs.readFileSync("roms/croom/croom.nes"));
+      const original = nes.cpu.read(0xc000);
+      const patched = original ^ 0xff;
+      nes.gameGenie.addPatch(0x4000, patched, original);
+
+      // Enable the DMC with its default one-byte sample at $C000.
+      nes.cpu.write(0x4015, 0x10);
+      for (let i = 0; i < 8; i++) nes.cpu.read(0);
+      assert.equal(nes.papu.dmc.bufferEmpty, false);
+      assert.equal(nes.papu.dmc.buffer, patched);
+    });
+
     it("emulator still runs frames with Game Genie patches active", function () {
       let frameCount = 0;
       let nes = new NES({
