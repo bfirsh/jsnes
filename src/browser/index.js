@@ -72,6 +72,7 @@ export default class Browser {
       onAudioSample: this._speakers.writeSample,
       onBatteryRamWrite: options.onBatteryRamWrite || (() => {}),
       sampleRate: this._speakers.getSampleRate(),
+      clipToTvSize: options.clipToTvSize ?? true,
     });
 
     // Create frame timer

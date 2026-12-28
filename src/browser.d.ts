@@ -9,6 +9,8 @@ export interface BrowserOptions {
   onError?: (error: Error) => void;
   /** Called when battery-backed SRAM is written. */
   onBatteryRamWrite?: (address: number, value: number) => void;
+  /** Clip the outer 8 pixels on each side like a TV (default true). */
+  clipToTvSize?: boolean;
 }
 
 export class Browser {
