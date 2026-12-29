@@ -991,13 +991,19 @@ class CPU {
           this._syncPpu(addr);
         }
       }
-      value = this.nes.mmap.load(addr);
-      if (this._gameGenieActive && addr >= 0x8000) {
-        value = this.nes.gameGenie.applyCodes(addr, value);
-      }
-      this.dataBus = value;
+      value = this.dataBus = this._readMapped(addr);
     }
     this._endCycle();
+    return value;
+  }
+
+  // CPU and DMA reads see the same cartridge byte. Apply Game Genie
+  // codes after the mapper selects the bank, before any bus conflicts.
+  _readMapped(addr) {
+    const value = this.nes.mmap.load(addr);
+    if (this._gameGenieActive && addr >= 0x8000) {
+      return this.nes.gameGenie.applyCodes(addr, value);
+    }
     return value;
   }
 
@@ -1329,7 +1335,7 @@ class CPU {
       ) {
         this._syncPpu(addr);
       }
-      value = this.nes.mmap.load(addr);
+      value = this._readMapped(addr);
       if (addr === 0x4015) return value;
     }
     this.dataBus = value;
