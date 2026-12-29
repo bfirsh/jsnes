@@ -17,6 +17,7 @@ class NES {
 
       emulateSound: true,
       sampleRate: 48000, // Sound sample rate in hz
+      clipToTvSize: true, // Clip the outer 8 pixels of each side like a TV
 
       ...opts,
     };

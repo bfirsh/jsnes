@@ -69,6 +69,19 @@ describe("NES", function () {
     }
   });
 
+  describe("clipToTvSize option", function () {
+    it("defaults to true and can be disabled", function () {
+      assert.strictEqual(new NES().ppu.clipToTvSize, true);
+      assert.strictEqual(new NES({ clipToTvSize: false }).ppu.clipToTvSize, false);
+    });
+
+    it("survives a reset", function () {
+      let nes = new NES({ clipToTvSize: false });
+      nes.reset();
+      assert.strictEqual(nes.ppu.clipToTvSize, false);
+    });
+  });
+
   describe("#loadROM()", function () {
     it("throws an error given an invalid ROM string", function () {
       let nes = new NES();

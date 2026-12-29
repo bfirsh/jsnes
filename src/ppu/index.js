@@ -70,7 +70,7 @@ class PPU {
     this.nes = nes;
 
     // Rendering options:
-    this.clipToTvSize = true;
+    this.clipToTvSize = nes.opts.clipToTvSize !== false;
 
     let i;
 

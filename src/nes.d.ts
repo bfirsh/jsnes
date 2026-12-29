@@ -17,6 +17,8 @@ export interface NESOptions {
   onBatteryRamWrite?: (address: number, value: number) => void;
   emulateSound?: boolean;
   sampleRate?: number;
+  /** Clip the outer 8 pixels on each side like a TV (default true). */
+  clipToTvSize?: boolean;
 }
 
 export class NES {
