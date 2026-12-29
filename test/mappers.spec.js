@@ -204,6 +204,21 @@ describe("Mappers", function () {
 
 // --- MMC1 (Mapper 1) Tests ---
 describe("MMC1 (Mapper 1)", function () {
+  it("uses the selected one-screen nametable or four-way mirroring mode", function () {
+    const nes = loadMapper1Rom(8);
+    const modes = [
+      nes.rom.SINGLESCREEN_MIRRORING,
+      nes.rom.SINGLESCREEN_MIRRORING2,
+      nes.rom.VERTICAL_MIRRORING,
+      nes.rom.HORIZONTAL_MIRRORING,
+    ];
+
+    for (let control = 0; control < 4; control++) {
+      writeMmc1Register(nes.mmap, 0x8000, control);
+      assert.strictEqual(nes.ppu.currentMirroring, modes[control]);
+    }
+  });
+
   it("preserves the established SUROM power-on mapping", function () {
     const nes = loadMapper1Rom(32);
 
