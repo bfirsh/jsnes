@@ -268,6 +268,27 @@ class PPU {
       return;
     }
 
+    // The NES has only 2KB of nametable RAM: two physical 1KB nametables,
+    // called A and B here. Mirroring only decides which of the four logical
+    // nametables ($2000/$2400/$2800/$2C00) shows A and which shows B; on the
+    // real console, changing it never touches the contents of A or B.
+    //
+    // We keep the nametable bytes in vramMem at a logical address, though,
+    // and B lives at a different address depending on the mirroring
+    // ($2800 for horizontal, $2400 for vertical and single-screen B). So when
+    // B moves, copy its contents along, otherwise whatever the game wrote
+    // to B before the switch is lost.
+    //
+    // Example: ZorchenRunner draws its title screen in nametable B at $2800
+    // with horizontal mirroring, then switches to vertical mirroring and
+    // scrolls into $2400. Without the copy that half of the screen is blank,
+    // and the game waits forever for a sprite 0 hit over it.
+    const oldB = this._nametableBAddress(this.currentMirroring);
+    const newB = this._nametableBAddress(mirroring);
+    if (oldB !== null && newB !== null && oldB !== newB) {
+      this.vramMem.copyWithin(newB, oldB, oldB + 0x400);
+    }
+
     this.currentMirroring = mirroring;
 
     // Remove mirroring:
@@ -327,6 +348,22 @@ class PPU {
   // Define a mirrored area in the address lookup table.
   // Assumes the regions don't overlap.
   // The 'to' region is the region that is physically in memory.
+  // Where in vramMem physical nametable B is stored for a given mirroring
+  // mode, or null if that mode doesn't show B (single-screen A, four-screen,
+  // or the "unknown" value -1 used before the first setMirroring() call).
+  _nametableBAddress(mirroring) {
+    if (mirroring === this.nes.rom.HORIZONTAL_MIRRORING) {
+      return 0x2800;
+    }
+    if (
+      mirroring === this.nes.rom.VERTICAL_MIRRORING ||
+      mirroring === this.nes.rom.SINGLESCREEN_MIRRORING2
+    ) {
+      return 0x2400;
+    }
+    return null;
+  }
+
   defineMirrorRegion(fromStart, toStart, size) {
     for (let i = 0; i < size; i++) {
       this.vramMirrorTable[fromStart + i] = toStart + i;
