@@ -25,6 +25,7 @@ class Mapper4 extends Mapper0 {
     this.pageNumber = 0;
     this.irqCounter = 0;
     this.irqLatchValue = 0;
+    this.irqReload = false;
     this.irqEnable = 0;
     this.prgAddressChanged = false;
   }
@@ -70,14 +71,16 @@ class Mapper4 extends Mapper0 {
         break;
 
       case 0xc000:
-        // IRQ Counter register
-        this.irqCounter = value;
-        //nes.ppu.mapperIrqCounter = 0;
+        // IRQ latch register (reload value)
+        // See https://www.nesdev.org/wiki/MMC3#IRQ_latch_($C000-$DFFE,_even)
+        this.irqLatchValue = value;
         break;
 
       case 0xc001:
-        // IRQ Latch register
-        this.irqLatchValue = value;
+        // IRQ reload register: clear counter and reload from latch on next clock
+        // See https://www.nesdev.org/wiki/MMC3#IRQ_reload_($C001-$DFFF,_odd)
+        this.irqCounter = 0;
+        this.irqReload = true;
         break;
 
       case 0xe000:
@@ -217,22 +220,25 @@ class Mapper4 extends Mapper0 {
     this.nes.cpu.requestIrq(this.nes.cpu.IRQ_RESET);
   }
 
-  // See Mapper0.irqClocksUntilIrq(). The counter only counts while IRQs
-  // are enabled, and the IRQ fires when it goes below 0.
+  // See Mapper0.irqClocksUntilIrq(). On MMC3B, the counter always clocks;
+  // an IRQ fires when it reaches 0 while IRQs are enabled.
   irqClocksUntilIrq() {
     if (this.irqEnable !== 1) return Infinity;
-    return this.irqCounter > 0 ? this.irqCounter + 1 : 1;
+    if (this.irqCounter === 0 || this.irqReload) {
+      return this.irqLatchValue === 0 ? 1 : this.irqLatchValue + 1;
+    }
+    return this.irqCounter;
   }
 
   clockIrqCounter() {
-    if (this.irqEnable === 1) {
+    if (this.irqCounter === 0 || this.irqReload) {
+      this.irqCounter = this.irqLatchValue;
+      this.irqReload = false;
+    } else {
       this.irqCounter--;
-      if (this.irqCounter < 0) {
-        // Trigger IRQ:
-        //nes.getCpu().doIrq();
-        this.nes.cpu.requestIrq(this.nes.cpu.IRQ_NORMAL);
-        this.irqCounter = this.irqLatchValue;
-      }
+    }
+    if (this.irqCounter === 0 && this.irqEnable === 1) {
+      this.nes.cpu.requestIrq(this.nes.cpu.IRQ_NORMAL);
     }
   }
 
@@ -244,6 +250,7 @@ class Mapper4 extends Mapper0 {
     s.pageNumber = this.pageNumber;
     s.irqCounter = this.irqCounter;
     s.irqLatchValue = this.irqLatchValue;
+    s.irqReload = this.irqReload;
     s.irqEnable = this.irqEnable;
     s.prgAddressChanged = this.prgAddressChanged;
     return s;
@@ -257,6 +264,7 @@ class Mapper4 extends Mapper0 {
     this.pageNumber = s.pageNumber;
     this.irqCounter = s.irqCounter;
     this.irqLatchValue = s.irqLatchValue;
+    this.irqReload = Boolean(s.irqReload);
     this.irqEnable = s.irqEnable;
     this.prgAddressChanged = s.prgAddressChanged;
   }
