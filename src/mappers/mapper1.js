@@ -32,6 +32,7 @@ class Mapper1 extends Mapper0 {
     // Register 3:
     this.romBankSelect = 0;
     this.romBankSelectValid = true;
+    this.lastWriteCycle = -2;
   }
 
   write(address, value) {
@@ -41,16 +42,27 @@ class Mapper1 extends Mapper0 {
       return;
     }
 
+    // Ignore consecutive-cycle writes (e.g. RMW dummy + real writes).
+    const cpuCycle = this.nes.cpu ? this.nes.cpu.cycles : undefined;
+    if (cpuCycle !== undefined) {
+      const lastCycle = this.lastWriteCycle;
+      this.lastWriteCycle = cpuCycle;
+      if (cpuCycle === lastCycle + 1) {
+        return;
+      }
+    }
+
     // See what should be done with the written value:
     if ((value & 128) !== 0) {
       // Reset buffering:
       this.regBufferCounter = 0;
       this.regBuffer = 0;
 
-      // Reset register:
-      if (this.getRegNumber(address) === 0) {
-        this.prgSwitchingArea = 1;
-        this.prgSwitchingSize = 1;
+      // Reset control register PRG bank mode to 3 regardless of write address.
+      this.prgSwitchingArea = 1;
+      this.prgSwitchingSize = 1;
+      if (this.usesSuromPrgBanking() && this.romBankSelectValid) {
+        this.applySuromPrgBanking();
       }
     } else {
       // Continue buffering:
@@ -299,6 +311,7 @@ class Mapper1 extends Mapper0 {
     s.romBankSelectValid = this.romBankSelectValid;
     s.regBuffer = this.regBuffer;
     s.regBufferCounter = this.regBufferCounter;
+    s.lastWriteCycle = this.lastWriteCycle;
     return s;
   }
 
@@ -317,6 +330,8 @@ class Mapper1 extends Mapper0 {
     this.romBankSelectValid = s.romBankSelectValid === true;
     this.regBuffer = s.regBuffer;
     this.regBufferCounter = s.regBufferCounter;
+    this.lastWriteCycle =
+      typeof s.lastWriteCycle === "number" ? s.lastWriteCycle : -2;
   }
 }
 

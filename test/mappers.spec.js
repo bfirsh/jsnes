@@ -338,6 +338,55 @@ describe("MMC1 (Mapper 1)", function () {
     assert.strictEqual(restored.mmap.romBankSelectValid, true);
     assertPrgBanks(restored, 21, 31);
   });
+
+  it("resets PRG bank mode to 3 on bit-7 write to any register", function () {
+    const nes = loadMapper1Rom(32);
+    // Select 32KB PRG mode (area=0, size=0) via register 0
+    writeMmc1Register(nes.mmap, 0x8000, 0x00);
+    assert.strictEqual(nes.mmap.prgSwitchingArea, 0);
+    assert.strictEqual(nes.mmap.prgSwitchingSize, 0);
+
+    // Reset write to $E000 (reg 3) must still restore PRG mode 3
+    nes.mmap.write(0xe000, 0x80);
+    assert.strictEqual(nes.mmap.regBufferCounter, 0);
+    assert.strictEqual(nes.mmap.prgSwitchingArea, 1);
+    assert.strictEqual(nes.mmap.prgSwitchingSize, 1);
+  });
+
+  it("ignores consecutive-cycle writes on the shift register", function () {
+    const nes = loadMapper1Rom(32);
+    nes.cpu.cycles = 10;
+    nes.mmap.write(0x8000, 0x01);
+    assert.strictEqual(nes.mmap.regBufferCounter, 1);
+
+    // Write on the immediately following CPU cycle must be ignored
+    nes.cpu.cycles = 11;
+    nes.mmap.write(0x8000, 0x01);
+    assert.strictEqual(nes.mmap.regBufferCounter, 1);
+
+    // Write two cycles later must be accepted
+    nes.cpu.cycles = 13;
+    nes.mmap.write(0x8000, 0x01);
+    assert.strictEqual(nes.mmap.regBufferCounter, 2);
+  });
+
+  it("serializes and restores lastWriteCycle in toJSON/fromJSON", function () {
+    const nes = loadMapper1Rom(32);
+    nes.cpu.cycles = 42;
+    nes.mmap.write(0x8000, 0x01);
+    const saved = nes.mmap.toJSON();
+    assert.strictEqual(saved.lastWriteCycle, 42);
+
+    const restored = loadMapper1Rom(32);
+    restored.mmap.fromJSON(saved);
+    assert.strictEqual(restored.mmap.lastWriteCycle, 42);
+
+    // Legacy state without lastWriteCycle defaults to -2
+    const legacy = { ...saved };
+    delete legacy.lastWriteCycle;
+    restored.mmap.fromJSON(legacy);
+    assert.strictEqual(restored.mmap.lastWriteCycle, -2);
+  });
 });
 
 // --- MMC3 (Mapper 4) Tests ---
