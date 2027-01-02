@@ -372,6 +372,133 @@ describe("MMC3 (Mapper 4)", function () {
     mapper.write(0xbffe, 0x00); // should decode as $A000
     assert.strictEqual(mirroring, mockNes.rom.VERTICAL_MIRRORING);
   });
+
+  it("$C000 sets IRQ latch and $C001 clears counter and sets reload flag", function () {
+    mapper.irqCounter = 5;
+
+    mapper.write(0xc000, 3);
+    assert.strictEqual(mapper.irqLatchValue, 3);
+    assert.strictEqual(mapper.irqCounter, 5);
+    assert.strictEqual(mapper.irqReload, false);
+
+    mapper.write(0xc001, 0xff);
+    assert.strictEqual(mapper.irqCounter, 0);
+    assert.strictEqual(mapper.irqReload, true);
+  });
+
+  it("reloads from latch and fires IRQ when counter reaches 0", function () {
+    let irqCount = 0;
+    mockNes.cpu.requestIrq = function () {
+      irqCount++;
+    };
+
+    mapper.write(0xc000, 2);
+    mapper.write(0xc001, 0);
+    mapper.write(0xe001, 0);
+
+    mapper.clockIrqCounter(); // reload -> 2
+    assert.strictEqual(mapper.irqCounter, 2);
+    assert.strictEqual(mapper.irqReload, false);
+    assert.strictEqual(irqCount, 0);
+
+    mapper.clockIrqCounter(); // 2 -> 1
+    assert.strictEqual(mapper.irqCounter, 1);
+    assert.strictEqual(irqCount, 0);
+
+    mapper.clockIrqCounter(); // 1 -> 0 -> IRQ
+    assert.strictEqual(mapper.irqCounter, 0);
+    assert.strictEqual(irqCount, 1);
+
+    mapper.clockIrqCounter(); // 0 -> reload 2
+    assert.strictEqual(mapper.irqCounter, 2);
+    assert.strictEqual(irqCount, 1);
+  });
+
+  it("fires IRQ on every clock when latch is 0", function () {
+    let irqCount = 0;
+    mockNes.cpu.requestIrq = function () {
+      irqCount++;
+    };
+
+    mapper.write(0xc000, 0);
+    mapper.write(0xc001, 0);
+    mapper.write(0xe001, 0);
+
+    mapper.clockIrqCounter();
+    mapper.clockIrqCounter();
+    assert.strictEqual(mapper.irqCounter, 0);
+    assert.strictEqual(irqCount, 2);
+  });
+
+  it("clocks and reloads while IRQs are disabled without firing", function () {
+    let irqCount = 0;
+    let clearCount = 0;
+    mockNes.cpu.requestIrq = function () {
+      irqCount++;
+    };
+    mockNes.cpu.clearIrq = function () {
+      clearCount++;
+    };
+
+    mapper.write(0xc000, 2);
+    mapper.write(0xc001, 0);
+    mapper.write(0xe000, 0);
+    assert.strictEqual(clearCount, 1);
+
+    mapper.clockIrqCounter(); // reload -> 2
+    assert.strictEqual(mapper.irqCounter, 2);
+    assert.strictEqual(mapper.irqReload, false);
+    mapper.clockIrqCounter(); // 2 -> 1
+    mapper.clockIrqCounter(); // 1 -> 0 (disabled)
+    assert.strictEqual(mapper.irqCounter, 0);
+    assert.strictEqual(irqCount, 0);
+  });
+
+  it("irqClocksUntilIrq matches clockIrqCounter exactly", function () {
+    const cases = [
+      { counter: 0, latch: 0, reload: false, expected: 1 },
+      { counter: 0, latch: 3, reload: false, expected: 4 },
+      { counter: 5, latch: 2, reload: true, expected: 3 },
+      { counter: 3, latch: 9, reload: false, expected: 3 },
+      { counter: 1, latch: 9, reload: false, expected: 1 },
+    ];
+    for (const c of cases) {
+      let irqCount = 0;
+      mockNes.cpu.requestIrq = function () {
+        irqCount++;
+      };
+      mapper.irqEnable = 0;
+      mapper.irqCounter = c.counter;
+      mapper.irqLatchValue = c.latch;
+      mapper.irqReload = c.reload;
+      assert.strictEqual(mapper.irqClocksUntilIrq(), Infinity);
+
+      mapper.write(0xe001, 0);
+      const predicted = mapper.irqClocksUntilIrq();
+      assert.strictEqual(predicted, c.expected);
+
+      for (let i = 1; i <= predicted; i++) {
+        mapper.clockIrqCounter();
+        assert.strictEqual(irqCount, i === predicted ? 1 : 0);
+      }
+    }
+  });
+
+  it("serializes and restores irqReload in toJSON/fromJSON", function () {
+    mapper.write(0xc000, 4);
+    mapper.write(0xc001, 0);
+    const saved = mapper.toJSON();
+    assert.strictEqual(saved.irqReload, true);
+
+    const restored = new Mappers[4](mockNes);
+    restored.fromJSON(saved);
+    assert.strictEqual(restored.irqReload, true);
+    assert.strictEqual(restored.irqLatchValue, 4);
+
+    delete saved.irqReload;
+    restored.fromJSON(saved);
+    assert.strictEqual(restored.irqReload, false);
+  });
 });
 
 // --- MMC5 (Mapper 5) Tests ---
